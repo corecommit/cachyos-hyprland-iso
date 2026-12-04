@@ -83,10 +83,18 @@ fn active_window() -> (String, String) {
 
 /// Runs detached after the popup has gone: wait for focus to come back, then ask Hyprland to
 /// send the shortcut to the window we came from ($1 mods, $2 key, $3 window). If that does not
-/// answer "ok", fall back to wtype (remaining args).
-const PASTE_SH: &str = r#"sleep 0.25
-out=$(hyprctl dispatch sendshortcut "$1,$2,$3" 2>&1)
-[ "$out" = ok ] && exit 0
+/// answer "ok", fall back to wtype (remaining args). sendshortcut needs the window to have
+/// keyboard focus again; a short retry loop covers a compositor that is still re-focusing
+/// after the popup closed.
+const PASTE_SH: &str = r#"win=$3
+i=0
+while [ "$i" -lt 10 ]; do
+  sleep 0.05
+  out=$(hyprctl dispatch sendshortcut "$1,$2,$win" 2>&1)
+  [ "$out" = ok ] && exit 0
+  case "$out" in *"window not found"*|*"invalid args"*) ;; *) break ;; esac
+  i=$((i + 1))
+done
 shift 3
 exec wtype "$@""#;
 
@@ -102,7 +110,7 @@ fn auto_paste(cls: &str, addr: &str) {
         &["-M", "ctrl", "-k", "v", "-m", "ctrl"]
     };
     let win = if addr.starts_with("0x") { format!("address:{addr}") } else { "activewindow".to_string() };
-    let mut args: Vec<&str> = vec!["-c", PASTE_SH, "sh", mods, "V", &win];
+    let mut args: Vec<&str> = vec!["-c", PASTE_SH, "sh", mods, "V", win.as_str()];
     args.extend_from_slice(keys);
     ui::spawn_detached("sh", &args);
 }
@@ -173,6 +181,8 @@ struct Item {
     cid: String,
     mime: Option<String>,
     search: String,
+    /// (class, address) of the window to paste into, captured before the popup opened.
+    target: (String, String),
 }
 
 struct Clip {
@@ -185,6 +195,7 @@ struct Clip {
     pool: ui::Pool,
     max_items: usize,
     /// (class, address) of the window to paste into, captured before the popup opened.
+    /// Copied into every item, so a pick knows where to paste even after a reload.
     target: (String, String),
 }
 
@@ -238,7 +249,7 @@ impl Clip {
 
         let row = gtk::ListBoxRow::new();
         row.add(&outer);
-        let item = Rc::new(Item { row, line: line.to_string(), cid, mime, search });
+        let item = Rc::new(Item { row, line: line.to_string(), cid, mime, search, target: self.target.clone() });
         {
             let (me, it) = (self.clone(), item.clone());
             del.connect_clicked(move |_| me.delete(&it));
@@ -334,19 +345,30 @@ impl Clip {
     fn pick(&self, row: Option<gtk::ListBoxRow>) {
         let Some(row) = row else { return };
         let found = self.items.borrow().iter().find(|i| i.row == row).cloned();
-        if let Some(it) = found {
-            let (rc, data, _) = ui::run_bytes("cliphist", &["decode", &it.cid], Duration::from_secs(10));
-            if rc == 0 {
-                let mut args: Vec<&str> = Vec::new();
-                if let Some(m) = &it.mime {
-                    args.push("--type");
-                    args.push(m);
-                }
-                ui::spawn_detached_stdin("wl-copy", &args, &data);
-                auto_paste(&self.target.0, &self.target.1);
-            }
+        let Some(it) = found else { return };
+        let (rc, data, _) = ui::run_bytes("cliphist", &["decode", &it.cid], Duration::from_secs(10));
+        if rc != 0 {
+            return;
         }
-        gtk::main_quit();
+        let mut args: Vec<&str> = Vec::new();
+        if let Some(m) = &it.mime {
+            args.push("--type");
+            args.push(m);
+        }
+        // wl-copy is waited for: it exits only once the compositor has confirmed the new
+        // selection, so the synthetic Ctrl+V that follows can never race ahead of the copy
+        // (the old 0.25 s blind sleep could paste the PREVIOUS clipboard on a slow stick).
+        // Only then do we close the popup and hand focus back, because the paste helper
+        // needs the target window focused again. The target strings are cloned out of the
+        // Rc item so the callback can run on a plain worker thread.
+        let (cls, addr) = (it.target.0.clone(), it.target.1.clone());
+        ui::spawn_detached_stdin_wait("wl-copy", &args, &data, move |_| {
+            glib::idle_add_local(move || {
+                auto_paste(&cls, &addr);
+                gtk::main_quit();
+                glib::ControlFlow::Break
+            });
+        });
     }
 
     fn delete(self: &Rc<Self>, item: &Rc<Item>) {

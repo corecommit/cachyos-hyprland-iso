@@ -36,9 +36,17 @@ except OSError:
     pass
 
 
+def child_env():
+    """LD_PRELOAD (gtk-layer-shell) is only for the popup itself; children must not inherit it."""
+    env = dict(os.environ)
+    env.pop("LD_PRELOAD", None)
+    return env
+
+
 def run(*args, timeout=40):
     try:
-        p = subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(["nmcli", *args], capture_output=True, text=True,
+                           timeout=timeout, env=child_env())
         return p.returncode, (p.stdout + p.stderr).strip()
     except Exception as e:
         return 1, str(e)
@@ -216,7 +224,7 @@ class Popup(Gtk.Window):
 
         def work():
             if want:
-                subprocess.run(["rfkill", "unblock", "wifi"], capture_output=True)
+                subprocess.run(["rfkill", "unblock", "wifi"], capture_output=True, env=child_env())
                 run("radio", "wifi", "on")
                 GLib.usleep(1500000)
                 run("dev", "wifi", "rescan")
@@ -362,7 +370,7 @@ class Popup(Gtk.Window):
         def done(res):
             rc, out = res
             if rc == 0:
-                subprocess.Popen(["notify-send", "-t", "3000", "Wi-Fi", f"Connected to {n['ssid']}"])
+                subprocess.Popen(["notify-send", "-t", "3000", "Wi-Fi", f"Connected to {n['ssid']}"], env=child_env())
                 Gtk.main_quit()
                 return
             ui["entry"].set_sensitive(True)

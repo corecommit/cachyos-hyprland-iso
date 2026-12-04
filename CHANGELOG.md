@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.4] - 2026-12-04
+
+### Fixed
+- **The clipboard is usable again.** `wl-clip-persist` was in the package list since 1.1.x but never actually started, so anything you copied vanished the moment you closed the app you copied it from — and on a live session where apps come and go, that felt like "the clipboard doesn't work at all". It now starts at login (`wl-clip-persist --clipboard regular`, the primary selection deliberately untouched as its README recommends) and `updateos` also starts it in a running session that was updated from an older ISO. The Verify step now fails the build if either the cliphist watcher or wl-clip-persist is missing from the autostart.
+- Picking an entry in the clipboard popup (Super+C) could paste the previous clipboard contents on a slow machine. The popup now waits for `wl-copy` to exit before sending the synthetic Ctrl+V — wl-copy only exits after the compositor has confirmed the new selection, so the paste can never race ahead of the copy. The old fixed 0.25 s delay is gone (both flavours).
+- The paste helper now retries `hyprctl dispatch sendshortcut` for up to ~0.5 s while the compositor is still handing keyboard focus back after the popup closes, instead of falling back to `wtype` at the first "window not found" (both flavours).
+- `LD_PRELOAD=libgtk-layer-shell.so` leaked into child processes spawned by the popups: `cliphist` (list/decode/delete) and `hyprctl` from the Rust popups, and `nmcli`, `pactl`, `rfkill`, `notify-send` and the power-menu commands from the Python popups. This is the same failure class the 1.2.2 notes described as "could make them fail silently". All children now get a clean environment (both flavours).
+- Clipboard history no longer stores mixed text+image selections twice. The two `wl-paste --type text/image --watch cliphist store` watchers are replaced by the cliphist-documented single `wl-paste --watch cliphist store`; cliphist reads the MIME type from the `CLIPBOARD_TYPE` variable wl-paste sets.
+
+### Notes
+- Everything above applies identically to both flavours: the Rust popups (`hypr-ui`) and the Python popups (`python-ui/`) got the same fixes.
+
 ## [1.2.3] - 2026-11-26
 
 ### Added

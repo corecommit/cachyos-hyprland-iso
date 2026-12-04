@@ -138,7 +138,9 @@ class Popup(Gtk.Window):
 
     def run(self, cmd):
         try:
-            subprocess.Popen(cmd, start_new_session=True,
+            env = dict(os.environ)
+            env.pop("LD_PRELOAD", None)  # gtk-layer-shell is only for the popup itself
+            subprocess.Popen(cmd, start_new_session=True, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             pass

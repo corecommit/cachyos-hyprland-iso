@@ -210,9 +210,12 @@ pub fn note(text: &str) -> gtk::Label {
 
 // ---------- running commands ----------
 /// Run a program, collect stdout and stderr, kill it after `timeout`.
+/// Children never inherit LD_PRELOAD (gtk-layer-shell is only for the popup itself;
+/// preloading it into cliphist/nmcli/pactl can make them fail silently).
 pub fn run_bytes(prog: &str, args: &[&str], timeout: Duration) -> (i32, Vec<u8>, Vec<u8>) {
     let mut child = match Command::new(prog)
         .args(args)
+        .env_remove("LD_PRELOAD")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -273,8 +276,16 @@ pub fn spawn_detached(prog: &str, args: &[&str]) {
     let _ = c.spawn();
 }
 
-/// Same, but feed `data` to its stdin first (wl-copy).
-pub fn spawn_detached_stdin(prog: &str, args: &[&str], data: &[u8]) {
+/// Like spawn_detached_stdin, but a callback runs when the child has exited. wl-copy
+/// exits only after the compositor confirmed the new selection (it roundtrips before
+/// daemonizing), so by the time this fires the clipboard really holds the new data:
+/// the paste that follows cannot race ahead of the copy.
+pub fn spawn_detached_stdin_wait<F: FnOnce(i32) + Send + 'static>(
+    prog: &str,
+    args: &[&str],
+    data: &[u8],
+    done: F,
+) {
     let mut c = Command::new(prog);
     c.args(args).env_remove("LD_PRELOAD").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
     unsafe {
@@ -284,9 +295,20 @@ pub fn spawn_detached_stdin(prog: &str, args: &[&str], data: &[u8]) {
         });
     }
     if let Ok(mut child) = c.spawn() {
-        if let Some(mut si) = child.stdin.take() {
-            let _ = si.write_all(data);
-        }
+        let code = {
+            let mut code = -1;
+            if let Some(mut si) = child.stdin.take() {
+                let _ = si.write_all(data);
+            }
+            // wl-copy reads all of stdin, offers the selection, gets the compositor's
+            // confirmation and only then exits. Waiting here means "the clipboard now
+            // really holds this data".
+            if let Some(st) = child.wait().ok() {
+                code = st.code().unwrap_or(-1);
+            }
+            code
+        };
+        thread::spawn(move || done(code));
     }
 }
 
@@ -294,6 +316,7 @@ pub fn spawn_detached_stdin(prog: &str, args: &[&str], data: &[u8]) {
 pub fn run_input(prog: &str, args: &[&str], input: &[u8]) -> bool {
     let mut child = match Command::new(prog)
         .args(args)
+        .env_remove("LD_PRELOAD")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

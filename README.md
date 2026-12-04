@@ -176,7 +176,7 @@ Volume and brightness keys work as normal media keys. Double-click the clock in 
 
 Click again, press Esc or click outside to close a popup. The clipboard popup opens next to the mouse pointer, because apps cannot see the text cursor on Wayland.
 
-Clipboard history lives in RAM only. It is gone after a reboot, `save-progress` does not save it, and it stores everything you copy, passwords included. Use "Clear all" when needed. Pasting uses `Ctrl + V`, or `Ctrl + Shift + V` in terminals.
+Clipboard history lives in RAM only. It is gone after a reboot, `save-progress` does not save it, and it stores everything you copy, passwords included. Use "Clear all" when needed. Pasting uses `Ctrl + V`, or `Ctrl + Shift + V` in terminals. The clipboard itself keeps its contents after you close the app you copied from (`wl-clip-persist` runs at login), and history is recorded by a `wl-paste --watch cliphist store` watcher.
 
 **Moving and styling the popups.** Two files in `~/.config/hypr/` control them, and there is nothing to restart: change a value, save, and open the popup again.
 
@@ -325,6 +325,7 @@ Changing what a popup *does* (not how it looks or where it sits) means editing t
 | Stock Hyprland welcome screen, no top bar | The config was not loaded. Run `cp -rn /etc/skel/. ~/` and `rm -f ~/.config/hypr/hyprland.lua`, then log out and back in |
 | System freezes or apps get killed | Out of RAM. Close Brave and other heavy apps |
 | No Wi-Fi networks listed | Try the refresh button in the Wi-Fi popup or `nmcli device wifi rescan`. Some chipsets need firmware that is not in the image |
+| Cannot paste after closing the app I copied from | Fixed in 1.2.4 (`wl-clip-persist` now starts at login). On an older ISO, keep the source app open, or run `updateos --usb`. A popup-open clipboard entry can still be pasted any time with Super+C |
 | A popup opens in the wrong place | Change `top_margin` or `right_margin` in `~/.config/hypr/popups.conf`, save, and open the popup again |
 | Saved data did not come back | Boot from the same USB you saved to. Check that `save-progress` finished with `Saved ...` and `Done!`. On Ventoy sticks the `cachyos-hyprland-save` folder must still be on the stick |
 | Brave wallpaper did not change | The new wallpaper is made when Brave starts, and only if Brave was not already running. Close it fully and start it with `Super + B`. Brave only shows the picture once "Use your own" is chosen for the background in Brave's new tab settings (Customize); choose it once and it stays |

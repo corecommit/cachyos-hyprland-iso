@@ -37,9 +37,17 @@ except OSError:
     pass
 
 
+def child_env():
+    """LD_PRELOAD (gtk-layer-shell) is only for the popup itself; children must not inherit it."""
+    env = dict(os.environ)
+    env.pop("LD_PRELOAD", None)
+    return env
+
+
 def pactl(*args, timeout=5):
     try:
-        p = subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(["pactl", *args], capture_output=True, text=True,
+                           timeout=timeout, env=child_env())
         return p.returncode, p.stdout.strip()
     except Exception as e:
         return 1, str(e)
@@ -48,7 +56,8 @@ def pactl(*args, timeout=5):
 def pactl_bg(*args):
     """fire and forget"""
     try:
-        subprocess.Popen(["pactl", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen(["pactl", *args], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, env=child_env())
     except OSError:
         pass
 

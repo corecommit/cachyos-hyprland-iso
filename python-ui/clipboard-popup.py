@@ -96,10 +96,18 @@ def active_window():
 
 # Runs detached after the popup has gone: wait for focus to come back, then ask Hyprland to
 # send the shortcut to the window we came from ($1 mods, $2 key, $3 window). If that does not
-# answer "ok", fall back to wtype (remaining args).
-PASTE_SH = """sleep 0.25
-out=$(hyprctl dispatch sendshortcut "$1,$2,$3" 2>&1)
-[ "$out" = ok ] && exit 0
+# answer "ok", fall back to wtype (remaining args). sendshortcut needs the window to have
+# keyboard focus again; a short retry loop covers a compositor that is still re-focusing
+# after the popup closed.
+PASTE_SH = """win=$3
+i=0
+while [ "$i" -lt 10 ]; do
+  sleep 0.05
+  out=$(hyprctl dispatch sendshortcut "$1,$2,$win" 2>&1)
+  [ "$out" = ok ] && exit 0
+  case "$out" in *"window not found"*|*"invalid args"*) ;; *) break ;; esac
+  i=$((i + 1))
+done
 shift 3
 exec wtype "$@"
 """
@@ -378,10 +386,25 @@ class Popup(Gtk.Window):
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             p.stdin.write(data)
             p.stdin.close()
-            auto_paste(*self.target)
+            # wl-copy exits only once the compositor confirmed the new selection, so
+            # waiting here means the paste that follows can never race ahead of the copy
+            # (the old 0.25 s blind sleep could paste the PREVIOUS clipboard). The paste
+            # runs after the popup is gone: sendshortcut needs the target window focused
+            # again, which only happens once this popup closed.
+            cls, addr = self.target
+
+            def waiter():
+                p.wait()
+                GLib.idle_add(self._paste_and_close, cls, addr)
+
+            threading.Thread(target=waiter, daemon=True).start()
         except Exception:
             pass
+
+    def _paste_and_close(self, cls, addr):
+        auto_paste(cls, addr)
         Gtk.main_quit()
+        return False
 
     def delete(self, row):
         try:
