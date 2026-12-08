@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.5] - 2026-12-08
+
+### Changed
+- `save-progress` no longer saves Brave's cache and regenerated data. These folders in `~/.config/BraveSoftware/Brave-Browser/` are skipped: `Default/Service Worker`, `Default/IndexedDB`, `Default/GPUCache`, `Default/adblock_cache`, `Default/blob_storage`, `Default/Download Service`, `Default/DawnWebGPUCache`, `Default/DawnGraphiteCache`, `Default/Sessions`, `Default/Sessions_Encrypted`, `Default/Session Storage`, `screen_ai`, `component_crx_cache`, `extensions_crx_cache`, `GPUPersistentCache`, `DeferredBrowserMetrics`, `BrowserMetrics`, `CertificateRevocation`, `Safe Browsing`, `aoojcmojmmcbpfgoecoadbdpnagfchel`, `OnDeviceHeadSuggestModel`, `SSLErrorAssistant`, `PKIMetadata`, `hyphen-data`, `Dictionaries`, `segmentation_platform`, `Crash Reports`, `ZxcvbnData`, `SafetyTips`, `FileTypePolicies`, `MEIPreload`, `Crowd Deny` and `tor`. Brave recreates all of them on its own, and they used up save space for nothing. Your logins, cookies, bookmarks, history, extensions and settings are still saved.
+- The `save-progress` help, the login message, the README and the release notes now mention that Brave's cache data is skipped.
+
+### Notes
+- Brave's session files are among the skipped folders, so tabs that were open when you saved are not reopened after the next boot. Bookmarks, history and logins come back as before.
+- This only affects new saves. An older save that already holds these folders is restored as it is until you run `save-progress` again.
+
 ## [1.2.4] - 2026-12-04
 
 ### Fixed
