@@ -1917,7 +1917,7 @@ jobs:
 
           Keep your files and logins
             Run `save-progress` in a terminal. It saves your home folder (files up
-            to 20 MB each; caches and node_modules/.npm/.pnpm are skipped) to the
+            to 20 MB each; caches, Brave cache data and node_modules/.npm/.pnpm are skipped) to the
             USB you booted from. Next boot, they come back
             automatically ("FOUND DATA!"). Works if the USB was made with:
               - balenaEtcher, or Rufus "DD Image" mode (makes a small save partition
@@ -2496,8 +2496,8 @@ jobs:
           #     in the free space after the ISO
           #   * Rufus "ISO mode" / Ventoy / any normal USB stick: saves into a folder
           #     (cachyos-hyprland-save) on the stick's biggest normal partition
-          # What is saved: the live user's home folder, except files over 20 MB, caches and package
-          # folders (node_modules, .npm, .pnpm, ...; the skipped big files are listed with their paths),
+          # What is saved: the live user's home folder, except files over 20 MB, caches, Brave cache data
+          # and package folders (node_modules, .npm, .pnpm, ...; the skipped big files are listed with their paths),
           # plus saved Wi-Fi networks and the timezone.
           set -u
 
@@ -2531,8 +2531,9 @@ jobs:
             -h, --help     show this help
 
           What is saved: your home folder, saved Wi-Fi networks and the timezone.
-          Not saved: files over ${MAX_MB} MB (they are listed), caches, and package folders such as
-          node_modules, .npm and .pnpm (they can be downloaded again).
+          Not saved: files over ${MAX_MB} MB (they are listed), caches, Brave's cache and session data
+          (service workers, IndexedDB, GPU caches, ...; logins and bookmarks are kept), and package
+          folders such as node_modules, .npm and .pnpm (they can be downloaded again).
           It works with a raw/DD USB (a small CPSAVE partition is made after the ISO) and with
           Ventoy / Rufus ISO mode / any normal stick (a cachyos-hyprland-save folder is used).
           Run it again any time: the new save replaces the old one.
@@ -2782,7 +2783,25 @@ jobs:
                      -o -path ./.cargo/registry -o -path ./.cargo/git -o -path ./.local/share/pnpm \
                      -o -path ./.local/share/Trash \
                      -o -name 'Singleton*' -o -name GPUCache -o -name 'Code Cache' \
-                     -o -name ShaderCache -o -name GrShaderCache \) -prune -o )
+                     -o -name ShaderCache -o -name GrShaderCache )
+          # Brave: cache-like and regenerated data (service workers, IndexedDB, GPU/shader caches,
+          # session restore files, downloaded components, safe-browsing lists, crash/metrics
+          # data, the bundled Tor client). Logins, cookies, bookmarks, history and extensions
+          # are NOT in this list, so they are still saved.
+          BRAVE=./.config/BraveSoftware/Brave-Browser
+          BRAVE_SKIP=(
+            "Default/Service Worker" "Default/IndexedDB" "Default/GPUCache" "Default/adblock_cache"
+            "Default/blob_storage" "Default/Download Service" "Default/DawnWebGPUCache"
+            "Default/DawnGraphiteCache" "Default/Sessions" "Default/Sessions_Encrypted"
+            "Default/Session Storage"
+            screen_ai component_crx_cache extensions_crx_cache GPUPersistentCache
+            DeferredBrowserMetrics CertificateRevocation "Safe Browsing"
+            aoojcmojmmcbpfgoecoadbdpnagfchel OnDeviceHeadSuggestModel SSLErrorAssistant
+            PKIMetadata hyphen-data Dictionaries segmentation_platform "Crash Reports"
+            ZxcvbnData SafetyTips FileTypePolicies MEIPreload "Crowd Deny" tor "BrowserMetrics*"
+          )
+          for p in "${BRAVE_SKIP[@]}"; do PRUNE+=( -o -path "$BRAVE/$p" ); done
+          PRUNE+=( \) -prune -o )
           SKIPLIST=$(mktemp)
           find . -xdev "${PRUNE[@]}" -type f -size +"${MAX_MB}M" -print0 > "$SKIPLIST"
           skipped=$(tr -cd '\0' < "$SKIPLIST" | wc -c)
