@@ -78,7 +78,7 @@ The release notes list both ISOs with their sizes and SHA-256 checksums. If one 
 - **4 GB of RAM is the practical minimum.** The live session keeps all changes (installed packages, downloads, settings) in RAM. A browser plus a few apps can fill it quickly.
 - **8 GB or more is recommended**, especially if you plan to use Brave, install packages in the live session, or run the installer while doing other things.
 - If the system starts freezing or killing programs, you are almost certainly out of memory. Close Brave first.
-- Everything done in the live session is lost on reboot unless you run `save-progress` (see [Saving your progress](#saving-your-progress)). Installed packages, caches, package folders (`node_modules`, `.npm`, `.pnpm`, ...) and files over 20 MB are never saved.
+- Everything done in the live session is lost on reboot unless you run `save-progress` (see [Saving your progress](#saving-your-progress)). Installed packages, caches (including Brave's), package folders (`node_modules`, `.npm`, `.pnpm`, ...) and files over 20 MB are never saved.
 
 **Storage and boot speed**
 
@@ -201,6 +201,7 @@ save-progress
 
 - Your home folder, except any file bigger than 20 MB. Every skipped big file is listed at the end with its full path and size.
 - Not saved at all, because they can be downloaded again: caches (`.cache`, `.caches`), package-manager folders (`.npm`, `.pnpm`, `.pnpm-store`, `.yarn`, `.bun`, `node_modules`, `.cargo/registry`, `.gradle`, `.m2`) and `__pycache__`.
+- Not saved: Brave's cache and regenerated data in `~/.config/BraveSoftware/Brave-Browser/` (`Default/Service Worker`, `IndexedDB`, `GPUCache`, `adblock_cache`, `blob_storage`, `Download Service`, `DawnWebGPUCache`, `DawnGraphiteCache`, `Sessions`, `Sessions_Encrypted`, `Session Storage`, plus `screen_ai`, `component_crx_cache`, `extensions_crx_cache`, `GPUPersistentCache`, `Safe Browsing`, `Crash Reports`, `tor`, the metrics, dictionary and certificate/safety-list folders and the rest of that kind). Your Brave logins, bookmarks, history and extensions are still saved. Note that open tabs are not restored, because the session files are skipped.
 - Your saved Wi-Fi networks.
 - Your timezone.
 
