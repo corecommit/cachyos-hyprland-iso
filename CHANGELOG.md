@@ -1,14 +1,21 @@
 # Changelog
 
-## [1.2.5] - 2026-12-08
+## [1.3.0] - 2026-12-13
+
+### Added
+- The CPU item in the bar now shows the CPU temperature when you hover it: the temperature **now**, the **lowest** and the **highest** it has been since boot, next to the usage, load and frequency that were already there. The temperature comes from the CPU's own sensor (AMD `k10temp`, Intel `coretemp`, ARM `cpu_thermal`) and falls back to the thermal zones; without any sensor (some virtual machines) the tooltip says "no sensor found". The CPU item is now a small script, `~/.config/hypr/cpu.sh`, like the memory item.
+- The screen freezes while you drag an area for a screenshot (`Print` or `Super + Shift + S`, and the two area entries in the command palette), like the Snipping Tool on Windows: what you see is exactly what gets captured, even if a video or an animation is playing. Pressing `Esc` or clicking away unfreezes it. The full-screen screenshot (`Super + Print`) is unchanged. This adds `hyprpicker` to the package list; without it the screenshot still works, just without the freeze.
+
+### Fixed
+- Opening a terminal with `Super + Enter` (or any new window) while another window was fullscreen no longer leaves you looking at a fullscreen window. A new window now takes the other window out of fullscreen and tiles next to it (`new_window_takes_over_fullscreen = 2`).
 
 ### Changed
-- `save-progress` no longer saves Brave's cache and regenerated data. These folders in `~/.config/BraveSoftware/Brave-Browser/` are skipped: `Default/Service Worker`, `Default/IndexedDB`, `Default/GPUCache`, `Default/adblock_cache`, `Default/blob_storage`, `Default/Download Service`, `Default/DawnWebGPUCache`, `Default/DawnGraphiteCache`, `Default/Sessions`, `Default/Sessions_Encrypted`, `Default/Session Storage`, `screen_ai`, `component_crx_cache`, `extensions_crx_cache`, `GPUPersistentCache`, `DeferredBrowserMetrics`, `BrowserMetrics`, `CertificateRevocation`, `Safe Browsing`, `aoojcmojmmcbpfgoecoadbdpnagfchel`, `OnDeviceHeadSuggestModel`, `SSLErrorAssistant`, `PKIMetadata`, `hyphen-data`, `Dictionaries`, `segmentation_platform`, `Crash Reports`, `ZxcvbnData`, `SafetyTips`, `FileTypePolicies`, `MEIPreload`, `Crowd Deny` and `tor`. Brave recreates all of them on its own, and they used up save space for nothing. Your logins, cookies, bookmarks, history, extensions and settings are still saved.
+- `save-progress` no longer saves Brave's cache and regenerated data. These folders in `~/.config/BraveSoftware/Brave-Browser/` are skipped: `Default/Service Worker`, `Default/IndexedDB`, `Default/GPUCache`, `Default/adblock_cache`, `Default/blob_storage`, `Default/Download Service`, `Default/DawnWebGPUCache`, `Default/DawnGraphiteCache`, `screen_ai`, `component_crx_cache`, `extensions_crx_cache`, `GPUPersistentCache`, `DeferredBrowserMetrics`, `BrowserMetrics`, `CertificateRevocation`, `Safe Browsing`, `aoojcmojmmcbpfgoecoadbdpnagfchel`, `OnDeviceHeadSuggestModel`, `SSLErrorAssistant`, `PKIMetadata`, `hyphen-data`, `Dictionaries`, `segmentation_platform`, `Crash Reports`, `ZxcvbnData`, `SafetyTips`, `FileTypePolicies`, `MEIPreload`, `Crowd Deny` and `tor`. Brave recreates all of them on its own, and they used up save space for nothing. Your logins, cookies, bookmarks, history, extensions and settings are still saved.
 - The `save-progress` help, the login message, the README and the release notes now mention that Brave's cache data is skipped.
 
 ### Notes
-- Brave's session files are among the skipped folders, so tabs that were open when you saved are not reopened after the next boot. Bookmarks, history and logins come back as before.
-- This only affects new saves. An older save that already holds these folders is restored as it is until you run `save-progress` again.
+- Brave's open tabs are still saved (`Default/Sessions`, `Default/Sessions_Encrypted` and `Default/Session Storage` are not skipped), so your tabs reopen after the next boot as before.
+- This only affects new saves. An older save that already holds the skipped folders is restored as it is until you run `save-progress` again.
 
 ## [1.2.4] - 2026-12-04
 
