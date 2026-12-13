@@ -38,7 +38,7 @@ The official CachyOS live ISO ships KDE Plasma. This project takes that ISO prof
 | Component | What it is |
 |---|---|
 | Compositor | Hyprland, started by greetd with autologin |
-| Top bar | Waybar, a flat floating bar of small rounded pills. Left: disk, memory, CPU, battery. Middle: workspaces 1-4. Right: tray, keyboard layout and brightness (only when relevant), volume, Wi-Fi with live speed, clock with date |
+| Top bar | Waybar, a flat floating bar of small rounded pills. Left: disk, memory, CPU (hover for usage, load, frequency and the temperature now, lowest and highest since boot), battery. Middle: workspaces 1-4. Right: tray, keyboard layout and brightness (only when relevant), volume, Wi-Fi with live speed, clock with date |
 | Popups | Wi-Fi, volume mixer, power menu and clipboard history, opened from the bar or with a shortcut (see [Popups](#popups)) |
 | Terminal | kitty with fish and fastfetch |
 | Launcher | wofi, plus a command palette (`Super + Shift + Space`) for apps, audio, display, clipboard, Wi-Fi and system actions |
@@ -158,7 +158,7 @@ nmcli device wifi connect "SSID" password "PASSWORD"
 | `Super + L` | Lock screen |
 | `Super + X` | Power menu |
 | `Super + Alt + Space` | Switch keyboard layout (us, de, fr, es) |
-| `Print` or `Super + Shift + S` | Select a region: copy to clipboard and save to `~/screenshots` |
+| `Print` or `Super + Shift + S` | The screen freezes, select a region: copy to clipboard and save to `~/screenshots` |
 | `Super + Print` | Full-screen screenshot to `~/screenshots` |
 | `Super + Shift + R` | Reload Hyprland config |
 | `Super + Shift + E` | Exit Hyprland |
@@ -201,7 +201,7 @@ save-progress
 
 - Your home folder, except any file bigger than 20 MB. Every skipped big file is listed at the end with its full path and size.
 - Not saved at all, because they can be downloaded again: caches (`.cache`, `.caches`), package-manager folders (`.npm`, `.pnpm`, `.pnpm-store`, `.yarn`, `.bun`, `node_modules`, `.cargo/registry`, `.gradle`, `.m2`) and `__pycache__`.
-- Not saved: Brave's cache and regenerated data in `~/.config/BraveSoftware/Brave-Browser/` (`Default/Service Worker`, `IndexedDB`, `GPUCache`, `adblock_cache`, `blob_storage`, `Download Service`, `DawnWebGPUCache`, `DawnGraphiteCache`, `Sessions`, `Sessions_Encrypted`, `Session Storage`, plus `screen_ai`, `component_crx_cache`, `extensions_crx_cache`, `GPUPersistentCache`, `Safe Browsing`, `Crash Reports`, `tor`, the metrics, dictionary and certificate/safety-list folders and the rest of that kind). Your Brave logins, bookmarks, history and extensions are still saved. Note that open tabs are not restored, because the session files are skipped.
+- Not saved: Brave's cache and regenerated data in `~/.config/BraveSoftware/Brave-Browser/` (`Default/Service Worker`, `IndexedDB`, `GPUCache`, `adblock_cache`, `blob_storage`, `Download Service`, `DawnWebGPUCache`, `DawnGraphiteCache`, plus `screen_ai`, `component_crx_cache`, `extensions_crx_cache`, `GPUPersistentCache`, `Safe Browsing`, `Crash Reports`, `tor`, the metrics, dictionary and certificate/safety-list folders and the rest of that kind). Your Brave logins, bookmarks, history and extensions are still saved. Your open tabs are saved too and reopen at the next boot.
 - Your saved Wi-Fi networks.
 - Your timezone.
 
