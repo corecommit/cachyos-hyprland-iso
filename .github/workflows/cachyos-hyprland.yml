@@ -684,8 +684,9 @@ jobs:
               disable_hyprland_logo = true,
               disable_splash_rendering = true,
               force_default_wallpaper = 0,
-              -- a new window (Super+Enter) leaves fullscreen/maximized instead of hiding behind it
-              new_window_takes_over_fullscreen = 2,
+              -- a new window (Super+Enter) takes the other window out of fullscreen/maximized
+              -- (older name: new_window_takes_over_fullscreen)
+              on_focus_under_fullscreen = 2,
             },
           })
 
