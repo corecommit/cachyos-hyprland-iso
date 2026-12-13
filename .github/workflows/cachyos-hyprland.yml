@@ -383,6 +383,8 @@ jobs:
             wl-clip-persist
             # swappy: annotate grim screenshots
             swappy
+            # hyprpicker: freezes the screen while you drag an area for a screenshot
+            hyprpicker
             # libpulse: pactl, used by the volume popup (hypr-ui volume)
             libpulse
             # mousepad: lightweight GUI text editor
@@ -682,6 +684,8 @@ jobs:
               disable_hyprland_logo = true,
               disable_splash_rendering = true,
               force_default_wallpaper = 0,
+              -- a new window (Super+Enter) leaves fullscreen/maximized instead of hiding behind it
+              new_window_takes_over_fullscreen = 2,
             },
           })
 
@@ -788,7 +792,7 @@ jobs:
             "margin-top": 6,
             "margin-left": 8,
             "margin-right": 8,
-            "modules-left": ["disk", "custom/mem", "cpu", "battery"],
+            "modules-left": ["disk", "custom/mem", "custom/cpu", "battery"],
             "modules-center": ["group/workspaces"],
             "modules-right": ["tray", "pulseaudio", "network", "clock"],
             "group/workspaces": { "orientation": "inherit", "modules": ["custom/ws1", "custom/ws2", "custom/ws3", "custom/ws4"] },
@@ -845,11 +849,11 @@ jobs:
               "interval": 30,
               "tooltip-format": "<tt><span color='#c7ab7a'><b>\uf0a0  Disk  /</b></span>\n<span color='#514947'>──────────────────────</span>\n<span color='#ab9c88'>Used  </span> {used}  ({percentage_used}%)\n<span color='#ab9c88'>Free  </span> {free}  ({percentage_free}%)\n<span color='#ab9c88'>Total </span> {total}</tt>"
             },
-            "cpu": {
-              "format": "<span color='#c7ab7a'>\uf2db</span> {usage}%",
-              "interval": 3,
-              "tooltip": true,
-              "tooltip-format": "<tt><span color='#c7ab7a'><b>\uf2db  CPU</b></span>\n<span color='#514947'>──────────────────────</span>\n<span color='#ab9c88'>Usage </span> {usage}%\n<span color='#ab9c88'>Load  </span> {load}\n<span color='#ab9c88'>Freq  </span> {avg_frequency} GHz  (max {max_frequency})</tt>"
+            "custom/cpu": {
+              "exec": "sh ~/.config/hypr/cpu.sh",
+              "return-type": "json",
+              "format": "<span color='#c7ab7a'>\uf2db</span> {}",
+              "interval": 3
             },
             "clock": {
               "format": "{:%H:%M}",
@@ -919,7 +923,7 @@ jobs:
 
           /* Every item is a small pill with a distinct border box layout */
           #tray, #network, #language, #backlight, #battery, #disk,
-          #pulseaudio, #custom-mem, #cpu, #clock, #workspaces {
+          #pulseaudio, #custom-mem, #custom-cpu, #clock, #workspaces {
             background: #413D3A;
             color: @text;
             border-radius: 3px;
@@ -1102,6 +1106,9 @@ jobs:
           notify() { command -v notify-send >/dev/null 2>&1 && notify-send -t 2500 "$@"; return 0; }
           menu()   { wofi --dmenu --insensitive --matching fuzzy --cache-file /dev/null "$@"; }
           term()   { exec kitty -e "$@"; }
+          # Freeze the screen while an area is dragged (hyprpicker is killed again right after).
+          freeze()   { command -v hyprpicker >/dev/null 2>&1 || return 0; hyprpicker -r -z >/dev/null 2>&1 & FZ=$!; sleep 0.2; return 0; }
+          unfreeze() { [ -z "${FZ:-}" ] || kill "$FZ" 2>/dev/null; FZ=""; return 0; }
           # Adds an icon in front of each entry (stripped again after the choice).
           decorate() {
             while IFS= read -r line; do
@@ -1186,13 +1193,17 @@ jobs:
             "Window: Close") hyprctl dispatch 'hl.dsp.window.close()' ;;
             "Screenshot: area to clipboard")
               sleep 0.3
-              grim -g "$(slurp)" - | wl-copy && notify "Screenshot" "Copied to clipboard"
+              freeze
+              region=$(slurp) && grim -g "$region" - | wl-copy && notify "Screenshot" "Copied to clipboard"
+              unfreeze
               ;;
             "Screenshot: area to file")
               sleep 0.3
               mkdir -p "$HOME/screenshots"
               f="$HOME/screenshots/shot-$(date +%Y%m%d-%H%M%S).png"
-              grim -g "$(slurp)" "$f" && notify "Screenshot saved" "$f"
+              freeze
+              region=$(slurp) && grim -g "$region" "$f" && notify "Screenshot saved" "$f"
+              unfreeze
               ;;
             "Screenshot: full screen to file")
               sleep 0.3
@@ -1248,16 +1259,28 @@ jobs:
 
           cat > "$CONF/hypr/screenshot.sh" <<'SHOTSH'
           #!/bin/sh
-          # Super+Shift+S (or Print): drag an area, it is copied to the clipboard and
-          # saved to ~/screenshots/. "screenshot.sh full" captures the whole screen.
+          # Super+Shift+S (or Print): the screen freezes (like the Windows snipping tool), you drag an
+          # area, it is copied to the clipboard and saved to ~/screenshots/.
+          # "screenshot.sh full" captures the whole screen right away, without freezing.
           dir="$HOME/screenshots"
           mkdir -p "$dir"
           f="$dir/screenshot-$(date +%Y%m%d-%H%M%S).png"
+          FZ=""
+          unfreeze() { [ -n "$FZ" ] && kill "$FZ" 2>/dev/null; FZ=""; return 0; }
+          trap unfreeze EXIT INT TERM
           if [ "${1:-}" = "full" ]; then
             grim "$f" || exit 1
           else
+            # hyprpicker -r -z shows a frozen copy of the screen until it is killed
+            if command -v hyprpicker >/dev/null 2>&1; then
+              hyprpicker -r -z >/dev/null 2>&1 &
+              FZ=$!
+              sleep 0.2
+              kill -0 "$FZ" 2>/dev/null || FZ=""
+            fi
             region=$(slurp) || exit 0
             grim -g "$region" "$f" || exit 1
+            unfreeze
           fi
           wl-copy --type image/png < "$f"
           command -v notify-send >/dev/null 2>&1 && notify-send -t 2500 "Screenshot saved" "$f"
@@ -1582,6 +1605,77 @@ jobs:
           }' /proc/meminfo
           MEMSH
 
+          cat > "$CONF/hypr/cpu.sh" <<'CPUSH'
+          #!/bin/sh
+          # cpu.sh -> JSON for the CPU item in the bar. The text is the usage; the hover tooltip shows
+          # usage, load, frequency and the CPU temperature: now, lowest and highest since boot.
+          # The lowest/highest values live in $XDG_RUNTIME_DIR (RAM), so they restart at every boot.
+          R="${CPU_SH_ROOT:-}"                       # only set when testing the script
+          STATE="${XDG_RUNTIME_DIR:-/tmp}/cpu-bar-state"
+          PT=0; PI=0; TMIN=""; TMAX=""
+          [ -r "$STATE" ] && . "$STATE"
+
+          # usage = busy share of the time since the previous run (every 3 s from the bar)
+          set -- $(sed -n '1s/^cpu *//p' "$R/proc/stat")
+          total=$(( ${1:-0} + ${2:-0} + ${3:-0} + ${4:-0} + ${5:-0} + ${6:-0} + ${7:-0} + ${8:-0} ))
+          idle=$(( ${4:-0} + ${5:-0} ))
+          dt=$(( total - PT )); di=$(( idle - PI )); usage=0
+          [ "$dt" -gt 0 ] && usage=$(( (dt - di) * 100 / dt ))
+          [ "$usage" -lt 0 ] && usage=0
+          [ "$usage" -gt 100 ] && usage=100
+
+          # temperature: the CPU's own sensor (AMD k10temp, Intel coretemp, ARM cpu_thermal), then
+          # the thermal zones. Values are in thousandths of a degree.
+          temp=""
+          for d in "$R"/sys/class/hwmon/hwmon*; do
+            [ -r "$d/name" ] || continue
+            case "$(cat "$d/name" 2>/dev/null)" in
+              k10temp|coretemp|zenpower|cpu_thermal|cpu-thermal|soc_thermal)
+                [ -r "$d/temp1_input" ] && { temp=$(cat "$d/temp1_input" 2>/dev/null); break; } ;;
+            esac
+          done
+          if [ -z "$temp" ]; then
+            for z in "$R"/sys/class/thermal/thermal_zone*; do
+              case "$(cat "$z/type" 2>/dev/null)" in
+                x86_pkg_temp|cpu*|acpitz) temp=$(cat "$z/temp" 2>/dev/null); [ -n "$temp" ] && break ;;
+              esac
+            done
+          fi
+          case "$temp" in ''|*[!0-9]*) temp="" ;; esac
+          t=""
+          [ -n "$temp" ] && t=$(( temp / 1000 ))
+          [ "${t:-0}" -gt 0 ] || t=""
+          if [ -n "$t" ]; then
+            if [ -z "$TMIN" ] || [ "$t" -lt "$TMIN" ]; then TMIN=$t; fi
+            if [ -z "$TMAX" ] || [ "$t" -gt "$TMAX" ]; then TMAX=$t; fi
+          fi
+          printf 'PT=%s\nPI=%s\nTMIN=%s\nTMAX=%s\n' "$total" "$idle" "$TMIN" "$TMAX" > "$STATE.tmp" \
+            && mv -f "$STATE.tmp" "$STATE"
+
+          read -r load _ < "$R/proc/loadavg"
+          freq=$(awk '/^cpu MHz/ { s += $4; n++; if ($4 > m) m = $4 }
+                      END { if (n) printf "%.2f GHz  (max %.2f)", s / n / 1000, m / 1000 }' "$R/proc/cpuinfo" 2>/dev/null)
+
+          H="<span color='#c7ab7a'>"; L="<span color='#ab9c88'>"
+          S="<span color='#514947'>──────────────────────</span>"
+          nl='\n'
+          tip="<tt>${H}<b>\\uf2db  CPU</b></span>${nl}${S}"
+          tip="$tip${nl}${L}Usage    </span> ${usage}%"
+          tip="$tip${nl}${L}Load     </span> ${load:-?}"
+          tip="$tip${nl}${L}Freq     </span> ${freq:-n/a}"
+          if [ -n "$t" ]; then
+            tip="$tip${nl}${S}"
+            tip="$tip${nl}${L}Temp now </span> ${t}°C"
+            tip="$tip${nl}${L}Lowest   </span> ${TMIN}°C"
+            tip="$tip${nl}${L}Highest  </span> ${TMAX}°C"
+            tip="$tip${nl}<small>lowest / highest since boot</small>"
+          else
+            tip="$tip${nl}${S}${nl}${L}Temp     </span> no sensor found"
+          fi
+          tip="$tip</tt>"
+          printf '{"text":"%s%%","tooltip":"%s"}\n' "$usage" "$tip"
+          CPUSH
+
           # ---- Workspace buttons 1-2-3-4 (bar) ----
           cat > "$CONF/hypr/ws-state.sh" <<'WSSTATE'
           #!/bin/sh
@@ -1822,7 +1916,7 @@ jobs:
           Super + Alt + Space|Switch keyboard layout (us/de/fr/es)
 
           # SCREENSHOTS
-          Print|Area -> clipboard + ~/screenshots/
+          Print|Area (screen freezes) -> clipboard + ~/screenshots/
           Super + Print|Full screen -> ~/screenshots/
           Super + Shift + S|Same as Print
 
@@ -2785,15 +2879,14 @@ jobs:
                      -o -name 'Singleton*' -o -name GPUCache -o -name 'Code Cache' \
                      -o -name ShaderCache -o -name GrShaderCache )
           # Brave: cache-like and regenerated data (service workers, IndexedDB, GPU/shader caches,
-          # session restore files, downloaded components, safe-browsing lists, crash/metrics
+          # downloaded components, safe-browsing lists, crash/metrics
           # data, the bundled Tor client). Logins, cookies, bookmarks, history and extensions
           # are NOT in this list, so they are still saved.
           BRAVE=./.config/BraveSoftware/Brave-Browser
           BRAVE_SKIP=(
             "Default/Service Worker" "Default/IndexedDB" "Default/GPUCache" "Default/adblock_cache"
             "Default/blob_storage" "Default/Download Service" "Default/DawnWebGPUCache"
-            "Default/DawnGraphiteCache" "Default/Sessions" "Default/Sessions_Encrypted"
-            "Default/Session Storage"
+            "Default/DawnGraphiteCache"
             screen_ai component_crx_cache extensions_crx_cache GPUPersistentCache
             DeferredBrowserMetrics CertificateRevocation "Safe Browsing"
             aoojcmojmmcbpfgoecoadbdpnagfchel OnDeviceHeadSuggestModel SSLErrorAssistant
@@ -3437,7 +3530,7 @@ jobs:
           done
           [ -s cachyos/archiso/README.txt ] \
             || { echo "VERIFY FAIL: missing/empty archiso/README.txt" >&2; fail=1; }
-          for sh_file in palette.sh screenshot.sh power.sh tz-setup.sh kb-switch.sh cheatsheet.sh first-run.sh popup-pos.sh kb-menu.sh clock-click.sh tz-prompt.sh wifi.sh volume.sh launcher.sh theme.sh wallpaper.sh ws-state.sh ws-go.sh mem.sh brave-wall.sh clipboard.sh; do
+          for sh_file in palette.sh screenshot.sh power.sh tz-setup.sh kb-switch.sh cheatsheet.sh first-run.sh popup-pos.sh kb-menu.sh clock-click.sh tz-prompt.sh wifi.sh volume.sh launcher.sh theme.sh wallpaper.sh ws-state.sh ws-go.sh mem.sh cpu.sh brave-wall.sh clipboard.sh; do
             if ! sh -n "cachyos/archiso/airootfs/etc/skel/.config/hypr/$sh_file"; then
               echo "VERIFY FAIL: $sh_file has a shell syntax error" >&2; fail=1
             fi
@@ -3537,7 +3630,7 @@ jobs:
             echo "VERIFY FAIL: leftover Brave wallpaper/launcher reference" >&2; fail=1
           fi
 
-          for want in wifi.sh volume.sh kb-menu.sh clock-click.sh ws-go.sh mem.sh; do
+          for want in wifi.sh volume.sh kb-menu.sh clock-click.sh ws-go.sh mem.sh cpu.sh; do
             if ! grep -qF "$want" cachyos/archiso/airootfs/etc/skel/.config/waybar/config.jsonc; then
               echo "VERIFY FAIL: waybar config does not call $want" >&2; fail=1
             fi
